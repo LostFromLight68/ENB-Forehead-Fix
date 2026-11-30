@@ -1,0 +1,30 @@
+ENB Brow Runtime - EXPERIMENTAL TEST BUILD 0.1.0
+Skyrim SE/AE executable 1.7.104.0 (Steam only)
+Requires SKSE 2.3.1 or compatible and Address Library for SKSE Plugins
+matching your game runtime. Requires Microsoft Visual C++ x64 runtime.
+
+Install the BINARY ZIP in MO2 or Vortex. It should contain:
+  SKSE/Plugins/ENBBrowRuntime.dll
+  README.txt
+  LICENSE.txt
+No ESP, NIF overrides, Python, or patching utility.
+
+WARNING: The runtime hook has NOT been verified in the Skyrim engine.
+Do not publish this as a working Nexus release until tested.
+Test in a separate MO2 profile or with a backed-up save.
+Disable ONLY the previous ENB Brow Fix mesh override mods for the comparison,
+not your NPC replacers, UBE or player body, High Poly Head, or ENB.
+Keep subsurface scattering enabled.
+Start the game via SKSE. Inspect your UBE character, Delphine, and your
+AW High Poly Lydia replacer; check outdoors, indoors, shadows, hair and lashes.
+Exit and check Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log.
+Expected: "Installed NiStream / BSStream LoadStream hooks", at least some
+"NIF-load hook reached" lines, and "Patched #" lines when bad flags are found.
+If you get no hook logs, no patched geometry, or see an unexpected appearance,
+stop, exit, and disable the experimental DLL. Do not distribute yet.
+No saves, game files or plugins are written by the plugin other than its log.
+The patch changes in-memory shader flags; disable and fully restart to revert.
+No claim is made of compatibility with every runtime or graphics modification.
+
+Source and build recipe must be supplied alongside any distributed binary
+under GPL-3.0-or-later. CommonLibSSE-NG v7.1.0 is a GPL-licensed dependency.
