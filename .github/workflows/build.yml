@@ -1,0 +1,27 @@
+name: Build experimental SKSE DLL
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "CMakeLists.txt"
+      - "Build.ps1"
+      - "vcpkg.json"
+      - ".github/workflows/build.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test
+        shell: pwsh
+        run: ./Build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ENB-Brow-Runtime-TEST-1.7.104
+          path: dist/*.zip
+          if-no-files-found: error
