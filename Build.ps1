@@ -19,7 +19,7 @@ if (!(Test-Path "deps/CommonLibSSE-NG/.git")) {
 $actual = (& git -C deps/CommonLibSSE-NG rev-parse HEAD).Trim()
 if ($actual -ne $commonCommit) { throw "Unexpected CommonLib revision: $actual" }
 if (!(Test-Path "deps/vcpkg/.git")) {
-    Run git @("clone","--filter=blob:none","--no-checkout","https://github.com/microsoft/vcpkg.git","deps/vcpkg")
+    Run git @("clone","--no-checkout","https://github.com/microsoft/vcpkg.git","deps/vcpkg")
     Run git @("-C","deps/vcpkg","checkout","--detach",$vcpkgCommit)
 }
 $actual = (& git -C deps/vcpkg rev-parse HEAD).Trim()
