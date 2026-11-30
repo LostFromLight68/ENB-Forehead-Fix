@@ -1,76 +1,83 @@
-# ENB Brow Runtime 0.1.0 (prototype source, not a mod-manager archive)
+# Fateless - ENB Eyebrow Fix
 
-This is an experimental native SKSE plugin for Skyrim AE 1.7.104.0.
-It recreates the two confirmed working edits in the earlier NIF shader patcher:
-Hair Tint geometry with a NiAlphaProperty and a brow/hairline match receives
-Vertex Alpha and ZBuffer Write, with other flags preserved. It does not replace
-meshes, change ENB settings, edit saves, or generate FaceGen. This is intended
-to work with the winning NIFs in the user's actual game instead of replacing
-NPC faces with pre-generated files.
+**Version 0.1.0 | Skyrim SE/AE 1.7.104 | GPL-3.0-or-later**
 
-**Status:** the portable matching/flag tests passed on Linux. The full native
-plugin has not been compiled or loaded in Skyrim in this environment.
-No DLL is present in this archive. Do not install the source ZIP in MO2.
+A native SKSE plugin that fixes unwanted dark or grey shading around the eyebrows and forehead associated with ENB subsurface scattering.
 
-## Build for yourself as the mod author
+The plugin corrects affected shader flags at runtime without replacing meshes, modifying ENB settings, editing saves or generating FaceGen files.
 
-The easiest route, if you already have Git and Visual Studio 2022 Desktop
-development with C++ (including the Windows SDK and CMake), is to unzip this
-source into its own folder outside Skyrim and run Build.ps1 in PowerShell.
-Build.cmd is a convenience wrapper. The build downloads pinned dependencies
-from their official repositories, compiles the policy tests and DLL, checks
-the PE x64 header, and emits an ordinary ZIP in dist/. It does not install
-anything in Skyrim or MO2. No administrator privileges should be necessary.
-You may need to allow script execution for this reviewed script per your
-local PowerShell policy; do not globally disable security restrictions.
+## Requirements
 
-Alternative: put the contents (including .github) in a private GitHub repo
-and use Actions > Build experimental SKSE DLL > Run workflow. After a
-successful build, download the artifact, unzip it once and use the nested
-ENB_Brow_Runtime_0.1.0_1.7.104.zip as the test mod. Windows runner and build
-dependencies are selected by the workflow. No repository is created for you.
-Only the author needs to do this; eventual users get the finished binary ZIP.
+- Skyrim SE/AE 1.7.104.0 (Steam)
+- [SKSE 2.3.1](https://skse.silverlock.org/)
+- [Address Library for SKSE Plugins v13](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
+- Microsoft Visual C++ Redistributable (x64)
 
-## Architecture and safety
+## Installation
 
-- Pinned alandtse/CommonLibSSE-NG v7.1.0
-  (2dde70e8bdf9890bbd5e648966c7d2c24e83092f), which supports Skyrim 1.7.x.
-- Version gate: refuses an executable other than 1.7.104.0.
-- Uses the version-aware Address Library vtable relocations for NiStream and
-  BSStream, LoadStream virtual slot 0x0F, patches successfully loaded NIFs in
-  memory after linking, preserves original handler. No arbitrary byte-pattern
-  scan and no hard-coded executable address.
-- Checks actual BSLightingShaderProperty, Hair Tint material and alpha property.
-  Matches brow or hairline geometry names, brow diffuse filenames, or a standalone
-  brow NIF filename, using the original patcher's matching rules. Does not
-  match scalp hair merely for sharing a hairline texture.
-- Groups all visible geometry in a loaded stream by shader property and skips
-  properties also used by a non-target shape. This does not prove properties
-  cannot be shared across independently loaded streams.
-- Uses the engine's SetFlags operation on missing bits only. Runs on load
-  rather than every rendered frame. Logs initial loads and changes.
-- The hook call path, timing relative to render pass setup and actual visual
-  behavior MUST be validated in game. If a game path bypasses this virtual
-  function or reconstructs the shader later, that path may not be corrected.
-- This cannot guarantee that every future custom brow or ENB bug is covered.
+Download the compiled mod from Nexus Mods and install it using your preferred mod manager.
 
-## Test and release
+Launch Skyrim through SKSE.
 
-Follow INSTALL.txt. Get a successful build and then reproduce our existing
-before/after tests with the NIF overrides disabled. Do not distribute the
-prototype as a universally working fix without screenshots and game testing.
-If you distribute the DLL, publish the exact corresponding source, build
-recipe, and license, including the CommonLibSSE-NG dependency source or a
-compliant source offer. This source is GPL-3.0-or-later.
+No additional configuration, mesh replacements or external patchers are required.
 
-## References
+**Do not install the GitHub source archive through your mod manager.**
 
-CommonLib source:
-https://github.com/alandtse/CommonLibSSE-NG/tree/v7.1.0
-Specifically NiStream.h, BSStream.h, BSGeometry.h,
-BSShaderProperty.h/.cpp, BSLightingShaderMaterialBase.h, BSTextureSet.h,
-and cmake/CommonLibSSE.cmake.
+## Compatibility and testing
 
-Policy tests:
-`g++ -std=c++20 -Wall -Wextra -Werror tests/policy.cpp -o policy && ./policy`
-These are not engine tests.
+Successfully tested in-game with:
+
+- Vanilla character heads
+- High Poly Head
+- Ultimate Body Enhancer (UBE 2.0)
+- High Poly Head NPC replacers
+
+The initial successful test recorded 25 shader-property corrections.
+
+Other Skyrim runtime versions are not currently supported. Compatibility with every possible character or graphics modification is not guaranteed.
+
+## Technical details
+
+The plugin uses CommonLibSSE-NG and Address Library relocations to hook NiStream and BSStream mesh loading.
+
+It identifies affected brow and hairline geometry using Hair Tint materials and alpha properties, then adds the missing Vertex Alpha and ZBuffer Write shader flags while preserving other flags.
+
+Shader properties shared with non-target geometry in the same loaded stream are skipped.
+
+The correction is applied during mesh loading rather than on every rendered frame. No modified meshes are written to disk.
+
+## Building from source
+
+Requirements:
+
+- Git
+- Visual Studio 2022 with Desktop development with C++
+- Windows SDK
+- CMake
+
+Run Build.ps1 using PowerShell or use the included GitHub Actions build workflow.
+
+The build downloads pinned dependencies, compiles the plugin, runs the included tests and packages the resulting DLL.
+
+The original tested release was built from [commit 2d748d1](https://github.com/LostFromLight68/ENB-Forehead-Fix/tree/2d748d1).
+
+## Troubleshooting
+
+The plugin log can be found at:
+
+Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log
+
+Please include your Skyrim runtime version and the plugin log when reporting issues.
+
+## Credits
+
+- Fateless - Project direction, in-game testing and maintenance.
+- ChatGPT - Code generation and development assistance.
+- [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG) and its contributors.
+- The SKSE development team.
+
+## License
+
+GPL-3.0-or-later.
+
+See LICENSE.txt for the full license.
