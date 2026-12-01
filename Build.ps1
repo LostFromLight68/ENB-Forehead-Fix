@@ -49,6 +49,6 @@ try {
 Copy-Item LICENSE.txt build/package/LICENSE.txt
 Copy-Item INSTALL.txt build/package/README.txt
 New-Item -ItemType Directory -Force dist | Out-Null
-Compress-Archive -Path build/package/* -DestinationPath dist/ENB_Brow_Runtime_0.1.0_1.7.104.zip -Force
-Get-FileHash dist/ENB_Brow_Runtime_0.1.0_1.7.104.zip -Algorithm SHA256
-Write-Host "Built TEST VERSION, not yet verified in Skyrim: dist/ENB_Brow_Runtime_0.1.0_1.7.104.zip"
+Compress-Archive -Path build/package/* -DestinationPath dist/ENB_Brow_Runtime_0.2.0_1.7.104.zip -Force
+Get-FileHash dist/ENB_Brow_Runtime_0.2.0_1.7.104.zip -Algorithm SHA256
+Write-Host "Built TEST VERSION, not yet verified in Skyrim: dist/ENB_Brow_Runtime_0.2.0_1.7.104.zip"
