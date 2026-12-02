@@ -83,7 +83,11 @@ constexpr Kind classify(Material material, bool alpha, std::string_view name,
     if (contains(name,"brow") || contains(texture,"brow") ||
         (standalone && contains(file,"brow")))
         return maleBrowMarker(name,diffuse,nifPath) ? Kind::maleBrow : Kind::brow;
-    if (hairline(name)) return Kind::hairline;
+    // A hairline that already writes depth and uses vertex alpha is not
+    // sufficient evidence of a fault. Preserve its original decal flags.
+    // Vanilla male hairlines (including Skaggi and Alvor) need this guard.
+    const bool hairlineNeedsFix = (flags & fixMask) != fixMask;
+    if (hairline(name)) return hairlineNeedsFix ? Kind::hairline : Kind::other;
     // Only the paired-decal beard overlay qualifies, not ordinary opaque
     // beard strands (e.g. _1bit), nor any mesh by texture alone unless the
     // texture/file explicitly identifies facial hair.
@@ -91,9 +95,9 @@ constexpr Kind classify(Material material, bool alpha, std::string_view name,
         (contains(name,"beard") || contains(texture,"beard") ||
          (standalone && contains(file,"beard"))))
         return Kind::beard;
-    // Original v1.1 scalp rule.
+    // Retain the v1.1 scalp identification, with the same guard.
     if (contains(name,"scalp") && hairline(texture) && paired)
-        return Kind::hairline;
+        return hairlineNeedsFix ? Kind::hairline : Kind::other;
     return Kind::other;
 }
 constexpr bool decalEligible(Kind kind) noexcept {

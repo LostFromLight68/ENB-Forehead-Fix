@@ -1,5 +1,5 @@
 Fateless - ENB Eyebrow and Hairline Fix
-Runtime 0.3.0 - EXPERIMENTAL V1.2 TEST
+Runtime 0.3.1 - EXPERIMENTAL V1.2 HAIRLINE REGRESSION TEST
 
 REQUIREMENTS
 - Skyrim SE/AE 1.7.104.0 (Steam)
@@ -9,8 +9,8 @@ REQUIREMENTS
 
 TEST INSTALLATION
 1. Download the successful GitHub Actions build artifact. Extract its
-   outer ZIP and install ENB_Brow_Runtime_0.3.0_1.7.104.zip using MO2.
-2. Disable v1.1 and all Fateless diagnostic mesh patches, including
+   outer ZIP and install ENB_Brow_Runtime_0.3.1_1.7.104.zip using MO2.
+2. Disable v1.1, the 0.3.0 test DLL and all Fateless diagnostic mesh patches, including
    Skaggi Tests A/B/C, Alvor Beard Test A, Delphine and Lydia patches.
    Keep the regular character mods, NPC replacers and ENB enabled.
 3. Enable only the new DLL mod and launch Skyrim through SKSE.
@@ -19,8 +19,11 @@ TEST INSTALLATION
 5. Exit Skyrim and send the log. Compare with v1.1 in the same lighting
    if unexpected visual problems appear.
 
-The standalone mesh correction worked on Skaggi. The new DLL has not yet
-been tested inside Skyrim. Do not publish as a tested release until validated.
+The 0.3.0 DLL improved facial shading but altered Skaggi's hair appearance.
+This revision preserves hairlines that already have both repair flags.
+Compare Skaggi's and Alvor's hair with the plugin disabled in identical
+lighting. Recheck all prior fixes before releasing. The revised 0.3.1 DLL
+has not yet been compiled or tested in Skyrim.
 
 DLL: SKSE/Plugins/ENBBrowRuntime.dll
 Log: Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log

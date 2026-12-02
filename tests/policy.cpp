@@ -88,5 +88,30 @@ int main() {
     assert(classify(Material::hairTint,true,"HumanBeardLong11_1bit","textures/beard.dds",npc,beard)==Kind::other);
     assert(classify(Material::skinTint,true,"Scarf","textures/scarf.dds","meshes/actors/character/scarf.nif",scar)==Kind::other);
     assert(classify(Material::hairTint,true,"Generic","textures/beard.dds","meshes/actors/character/character assets/beards/humanbeardlong11_1bit.nif",beard)==Kind::other);
-    std::cout<<"All 69 shader policy assertions passed.\n";
+    // Regression: these vanilla male hairlines already contain both
+    // additive repair bits. No change to their original decal flags.
+    constexpr auto existingMaleHairline=0x002080A18E44030BULL;
+    constexpr auto skaggiHair=0x0020802182440303ULL;
+    constexpr auto alvorHair=0x002080218244030BULL;
+    assert((existingMaleHairline & fixMask)==fixMask);
+    assert(hasDecalPair(existingMaleHairline));
+    assert(classify(Material::hairTint,true,"HairLineMaleNord19","textures/hair/HairLong.dds",npc,existingMaleHairline)==Kind::other);
+    assert(classify(Material::hairTint,true,"HairLineMaleNord07","textures/hair/HairLong.dds","facegeom/skyrim.esm/00013475.nif",existingMaleHairline)==Kind::other);
+    assert(classify(Material::hairTint,true,"HairMaleNord19","textures/hair/HairLong.dds",npc,skaggiHair)==Kind::other);
+    assert(classify(Material::hairTint,true,"HairMaleNord07","textures/hair/HairLong.dds",npc,alvorHair)==Kind::other);
+    assert(classify(Material::hairTint,true,"AwFemScalpS","textures/hairline01.dds","",lydia | fixMask)==Kind::other);
+    assert(classify(Material::hairTint,true,"HairLineFemaleNord12","","",original | fixMask)==Kind::other);
+    assert(classify(Material::hairTint,true,"HairLineMaleNord19","","",existingMaleHairline & ~vertexAlpha)==Kind::hairline);
+    assert(classify(Material::hairTint,true,"HairLineMaleNord19","","",existingMaleHairline & ~zBufferWrite)==Kind::hairline);
+    assert(classify(Material::hairTint,true,"HairLineMaleNord19","","",existingMaleHairline & ~decalMask)==Kind::other);
+    Group protectedHairline;
+    protectedHairline.add(classify(Material::hairTint,true,"HairLineMaleNord19","","",existingMaleHairline));
+    assert(!protectedHairline.eligible());
+    protectedHairline.add(Kind::maleBrow);
+    assert(!protectedHairline.eligible());
+    // Beard, male brow and scar decal changes must not inherit the hairline guard.
+    assert(classify(Material::hairTint,true,"HumanBeard08","textures/beard.dds",npc,beard | fixMask)==Kind::beard);
+    assert(classify(Material::hairTint,true,"BrowsMaleHumanoid05","textures/malebrow.dds",npc,maleBrow | fixMask)==Kind::maleBrow);
+    assert(classify(Material::skinTint,true,"MarksMaleHumanoid11LeftGash","textures/FaceDetails/FaceLeftSideGash11.dds",npc,scar | fixMask)==Kind::scar);
+    std::cout<<"All shader policy assertions passed.\n";
 }

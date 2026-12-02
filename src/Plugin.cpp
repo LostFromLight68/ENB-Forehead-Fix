@@ -171,7 +171,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     if (!skse || skse->IsEditor() || skse->RuntimeVersion()!=supported) return false;
     SKSE::Init(skse);
     spdlog::flush_on(spdlog::level::info);
-    spdlog::info("Experimental ENB Brow Runtime 0.3.0 (beard, scar and male brow test); only Skyrim 1.7.104.0 is enabled");
+    spdlog::info("Experimental ENB Brow Runtime 0.3.1 (hairline regression test); only Skyrim 1.7.104.0 is enabled");
     // Resolve both address-library vtables before altering either.
     const REL::Relocation<std::uintptr_t> ni{RE::NiStream::VTABLE[0]};
     const REL::Relocation<std::uintptr_t> bs{RE::BSStream::VTABLE[0]};
