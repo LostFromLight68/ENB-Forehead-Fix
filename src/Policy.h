@@ -37,25 +37,78 @@ constexpr bool hairline(std::string_view s) noexcept {
     }
     return false;
 }
-enum class Kind { other, brow, hairline };
+enum class Material { other, hairTint, skinTint };
+enum class Kind { other, brow, hairline, maleBrow, beard, scar };
 constexpr bool hasDecalPair(std::uint64_t flags) noexcept {
     return (flags & decalMask) == decalMask;
 }
-constexpr Kind classify(bool hairTint, bool alpha, std::string_view name,
+constexpr bool maleBrowMarker(std::string_view name, std::string_view diffuse,
+                              std::string_view path) noexcept {
+    // "female" contains "male". Explicit or conflicting female evidence
+    // must keep the original additive-only brow treatment.
+    const auto file = basename(path);
+    if (contains(name,"female") || contains(diffuse,"female") || contains(file,"female"))
+        return false;
+    return contains(name,"male") || contains(diffuse,"male") ||
+           contains(file,"male");
+}
+constexpr bool scarMarker(std::string_view s) noexcept {
+    return (contains(s,"scar") && !contains(s,"scarf")) || contains(s,"gash");
+}
+constexpr bool characterMesh(std::string_view path) noexcept {
+    return contains(path,"facegeom") || contains(path,"character") ||
+           contains(path,"headpart") || contains(path,"!ube") ||
+           contains(path,"highpoly") || contains(path,"high poly");
+}
+constexpr Kind classify(Material material, bool alpha, std::string_view name,
                         std::string_view diffuse, std::string_view nifPath,
                         std::uint64_t flags) noexcept {
-    if (!hairTint || !alpha) return Kind::other;
+    if (!alpha) return Kind::other;
     const auto texture = basename(diffuse);
-    // Preserve the original brow rule, including standalone brow NIFs.
+    const auto file = basename(nifPath);
+    const auto paired = hasDecalPair(flags);
+    const auto standalone = !contains(nifPath,"facegeom");
+    if (material == Material::skinTint) {
+        // Only identifiable facial scar overlays, never the main skin,
+        // generic masks, tattoos or unrelated Skin Tint materials.
+        const bool faceContext = contains(diffuse,"facedetails") ||
+                                 characterMesh(nifPath);
+        const bool identified = scarMarker(name) || scarMarker(texture) ||
+                                (standalone && scarMarker(file));
+        return paired && faceContext && identified ? Kind::scar : Kind::other;
+    }
+    if (material != Material::hairTint) return Kind::other;
+    // Preserve the original brow rule. Apply the new decal correction
+    // only to explicitly male brows; female/ambiguous brows stay additive.
     if (contains(name,"brow") || contains(texture,"brow") ||
-        (!contains(nifPath,"facegeom") && contains(basename(nifPath),"brow")))
-        return Kind::brow;
+        (standalone && contains(file,"brow")))
+        return maleBrowMarker(name,diffuse,nifPath) ? Kind::maleBrow : Kind::brow;
     if (hairline(name)) return Kind::hairline;
-    // Confirmed scalp case: a scalp-named shape using a hairline texture
-    // and both decal bits. A hairline texture alone is insufficient.
-    if (contains(name,"scalp") && hairline(texture) && hasDecalPair(flags))
+    // Only the paired-decal beard overlay qualifies, not ordinary opaque
+    // beard strands (e.g. _1bit), nor any mesh by texture alone unless the
+    // texture/file explicitly identifies facial hair.
+    if (paired && !contains(name,"1bit") && !(standalone && contains(file,"1bit")) &&
+        (contains(name,"beard") || contains(texture,"beard") ||
+         (standalone && contains(file,"beard"))))
+        return Kind::beard;
+    // Original v1.1 scalp rule.
+    if (contains(name,"scalp") && hairline(texture) && paired)
         return Kind::hairline;
     return Kind::other;
+}
+constexpr bool decalEligible(Kind kind) noexcept {
+    return kind==Kind::hairline || kind==Kind::maleBrow ||
+           kind==Kind::beard || kind==Kind::scar;
+}
+constexpr const char* kindLabel(Kind kind) noexcept {
+    switch (kind) {
+        case Kind::brow: return "Brow";
+        case Kind::maleBrow: return "Male brow";
+        case Kind::hairline: return "Hairline";
+        case Kind::beard: return "Beard";
+        case Kind::scar: return "Scar";
+        default: return "Other";
+    }
 }
 constexpr std::uint64_t fixedFlags(std::uint64_t f, bool allowDecalRemoval=false) noexcept {
     const auto added = f | fixMask;
@@ -64,13 +117,13 @@ constexpr std::uint64_t fixedFlags(std::uint64_t f, bool allowDecalRemoval=false
 struct Group {
     bool anyTarget=false;
     bool anyOther=false;
-    bool anyBrow=false;
+    bool anyAdditiveOnly=false;
     constexpr void add(Kind kind) noexcept {
         anyTarget |= kind != Kind::other;
         anyOther |= kind == Kind::other;
-        anyBrow |= kind == Kind::brow;
+        anyAdditiveOnly |= kind != Kind::other && !decalEligible(kind);
     }
     constexpr bool eligible() const noexcept { return anyTarget && !anyOther; }
-    constexpr bool allowDecalRemoval() const noexcept { return eligible() && !anyBrow; }
+    constexpr bool allowDecalRemoval() const noexcept { return eligible() && !anyAdditiveOnly; }
 };
 }

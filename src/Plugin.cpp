@@ -18,8 +18,8 @@ static_assert(static_cast<std::uint64_t>(Flag::kVertexAlpha) == browfix::vertexA
 static_assert(static_cast<std::uint64_t>(Flag::kZBufferWrite) == browfix::zBufferWrite);
 static_assert(static_cast<std::uint64_t>(Flag::kDecal) == browfix::decal);
 static_assert(static_cast<std::uint64_t>(Flag::kDynamicDecal) == browfix::dynamicDecal);
-std::atomic_uint64_t loads{0}, fixes{0}, scalpFixes{0}, sharedSkips{0};
-std::atomic_uint32_t errors{0};
+std::atomic_uint64_t loads{0}, fixes{0}, decalFixes{0}, sharedSkips{0};
+std::atomic_uint32_t errors{0}, unclassifiedMasks{0};
 thread_local RE::NiStream* activeStream = nullptr;
 
 std::string_view sv(const char* s) noexcept { return s ? std::string_view{s} : std::string_view{}; }
@@ -27,6 +27,7 @@ std::string_view sv(const char* s) noexcept { return s ? std::string_view{s} : s
 struct Entry {
     browfix::Group select;
     std::string_view name;
+    browfix::Kind kind=browfix::Kind::other;
 };
 
 void patchStream(RE::NiStream* stream)
@@ -48,18 +49,36 @@ void patchStream(RE::NiStream* stream)
         if (!rtti || sv(rtti->GetName())!="BSLightingShaderProperty") return;
         auto* shader=static_cast<Shader*>(prop);
         auto* mat=shader->material;
-        if (!mat || mat->GetType()!=RE::BSShaderMaterial::Type::kLighting ||
-            mat->GetFeature()!=RE::BSShaderMaterial::Feature::kHairTint) return;
+        if (!mat || mat->GetType()!=RE::BSShaderMaterial::Type::kLighting) return;
+        using Feature = RE::BSShaderMaterial::Feature;
+        const auto feature=mat->GetFeature();
+        const auto material=feature==Feature::kHairTint ? browfix::Material::hairTint :
+            feature==Feature::kFaceGenRGBTint ? browfix::Material::skinTint : browfix::Material::other;
+        if (material==browfix::Material::other) return;
         const auto name=sv(geom->name.c_str());
         auto* lighting=static_cast<RE::BSLightingShaderMaterialBase*>(mat);
         const auto diffuse=lighting->textureSet
             ? sv(lighting->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse))
             : std::string_view{};
-        const auto kind=browfix::classify(true,static_cast<bool>(data.alphaProperty),
+        const auto kind=browfix::classify(material,static_cast<bool>(data.alphaProperty),
             name,diffuse,path,shader->flags.underlying());
+        // A player headpart may be loaded before its scar texture is assigned.
+        // Log ambiguous face masks for diagnostics only; never modify them.
+        if (kind==browfix::Kind::other && material==browfix::Material::skinTint &&
+            data.alphaProperty && browfix::hasDecalPair(shader->flags.underlying()) &&
+            browfix::characterMesh(path) &&
+            (browfix::contains(name,"maskleftside") || browfix::contains(name,"maskrightside") ||
+             browfix::contains(browfix::basename(path),"maskleftside") ||
+             browfix::contains(browfix::basename(path),"maskrightside"))) {
+            if (++unclassifiedMasks<=30)
+                spdlog::info("Unmodified ambiguous scar mask: {} | {} | {}",name,diffuse,path);
+        }
         auto& entry=groups[shader];
         entry.select.add(kind);
-        if (kind!=browfix::Kind::other) entry.name=name;
+        if (kind!=browfix::Kind::other) {
+            entry.name=name;
+            entry.kind=kind;
+        }
     };
     for (const auto& obj: stream->objects) {
         if (obj) consider(obj->AsGeometry());
@@ -92,7 +111,7 @@ void patchStream(RE::NiStream* stream)
         if (!shader->flags.any(Flag::kZBufferWrite))
             shader->SetFlags(FlagIndex::kZBufferWrite,true);
         // Change only the two confirmed decal bits, and only on properties
-        // used exclusively by recognized hairline/scalp shapes.
+        // used exclusively by decal-eligible target shapes.
         if (removeDecals) {
             shader->SetFlags(FlagIndex::kDecal,false);
             shader->SetFlags(FlagIndex::kDynamicDecal,false);
@@ -104,10 +123,10 @@ void patchStream(RE::NiStream* stream)
             continue;
         }
         if (removeDecals) {
-            const auto count=++scalpFixes;
+            const auto count=++decalFixes;
             if (count<=100 || count%500==0)
-                spdlog::info("Hairline decal fix #{}: {} | {:016X} -> {:016X} | {}",
-                    count,entry.name,before,after,path);
+                spdlog::info("{} decal fix #{}: {} | {:016X} -> {:016X} | {}",
+                    browfix::kindLabel(entry.kind),count,entry.name,before,after,path);
         }
         const auto count=++fixes;
         if (count<=100 || count%500==0)
@@ -152,7 +171,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     if (!skse || skse->IsEditor() || skse->RuntimeVersion()!=supported) return false;
     SKSE::Init(skse);
     spdlog::flush_on(spdlog::level::info);
-    spdlog::info("Experimental ENB Brow Runtime 0.2.0 (hairline decal test); only Skyrim 1.7.104.0 is enabled");
+    spdlog::info("Experimental ENB Brow Runtime 0.3.0 (beard, scar and male brow test); only Skyrim 1.7.104.0 is enabled");
     // Resolve both address-library vtables before altering either.
     const REL::Relocation<std::uintptr_t> ni{RE::NiStream::VTABLE[0]};
     const REL::Relocation<std::uintptr_t> bs{RE::BSStream::VTABLE[0]};
