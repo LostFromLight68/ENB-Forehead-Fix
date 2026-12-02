@@ -16,7 +16,9 @@ using FlagIndex = RE::BSShaderProperty::EShaderPropertyFlag8;
 constexpr REL::Version supported{1,7,104,0};
 static_assert(static_cast<std::uint64_t>(Flag::kVertexAlpha) == browfix::vertexAlpha);
 static_assert(static_cast<std::uint64_t>(Flag::kZBufferWrite) == browfix::zBufferWrite);
-std::atomic_uint64_t loads{0}, fixes{0}, sharedSkips{0};
+static_assert(static_cast<std::uint64_t>(Flag::kDecal) == browfix::decal);
+static_assert(static_cast<std::uint64_t>(Flag::kDynamicDecal) == browfix::dynamicDecal);
+std::atomic_uint64_t loads{0}, fixes{0}, scalpFixes{0}, sharedSkips{0};
 std::atomic_uint32_t errors{0};
 thread_local RE::NiStream* activeStream = nullptr;
 
@@ -53,10 +55,11 @@ void patchStream(RE::NiStream* stream)
         const auto diffuse=lighting->textureSet
             ? sv(lighting->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse))
             : std::string_view{};
-        const auto target=browfix::target(true,static_cast<bool>(data.alphaProperty),name,diffuse,path);
+        const auto kind=browfix::classify(true,static_cast<bool>(data.alphaProperty),
+            name,diffuse,path,shader->flags.underlying());
         auto& entry=groups[shader];
-        entry.select.add(target);
-        if (target) entry.name=name;
+        entry.select.add(kind);
+        if (kind!=browfix::Kind::other) entry.name=name;
     };
     for (const auto& obj: stream->objects) {
         if (obj) consider(obj->AsGeometry());
@@ -80,16 +83,31 @@ void patchStream(RE::NiStream* stream)
             continue;
         }
         auto before=shader->flags.underlying();
-        if (browfix::fixedFlags(before)==before) continue;
+        const auto expected=browfix::fixedFlags(before,entry.select.allowDecalRemoval());
+        if (expected==before) continue;
+        const bool removeDecals=(before & browfix::decalMask)!=(expected & browfix::decalMask);
         // Use the engine setter, not a hard-coded struct address or custom shader.
         if (!shader->flags.any(Flag::kVertexAlpha))
             shader->SetFlags(FlagIndex::kVertexAlpha,true);
         if (!shader->flags.any(Flag::kZBufferWrite))
             shader->SetFlags(FlagIndex::kZBufferWrite,true);
+        // Change only the two confirmed decal bits, and only on properties
+        // used exclusively by recognized hairline/scalp shapes.
+        if (removeDecals) {
+            shader->SetFlags(FlagIndex::kDecal,false);
+            shader->SetFlags(FlagIndex::kDynamicDecal,false);
+        }
         const auto after=shader->flags.underlying();
-        if ((after & browfix::fixMask)!=browfix::fixMask) {
-            if (++errors<=10) spdlog::warn("Engine did not set both flags: {}",entry.name);
+        if (after!=expected) {
+            if (++errors<=10) spdlog::warn("Unexpected shader flags: {} | {:016X} expected {:016X} got {:016X}",
+                entry.name,before,expected,after);
             continue;
+        }
+        if (removeDecals) {
+            const auto count=++scalpFixes;
+            if (count<=100 || count%500==0)
+                spdlog::info("Hairline decal fix #{}: {} | {:016X} -> {:016X} | {}",
+                    count,entry.name,before,after,path);
         }
         const auto count=++fixes;
         if (count<=100 || count%500==0)
@@ -134,7 +152,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     if (!skse || skse->IsEditor() || skse->RuntimeVersion()!=supported) return false;
     SKSE::Init(skse);
     spdlog::flush_on(spdlog::level::info);
-    spdlog::info("Experimental ENB Brow Runtime 0.1.0; only Skyrim 1.7.104.0 is enabled");
+    spdlog::info("Experimental ENB Brow Runtime 0.2.0 (hairline decal test); only Skyrim 1.7.104.0 is enabled");
     // Resolve both address-library vtables before altering either.
     const REL::Relocation<std::uintptr_t> ni{RE::NiStream::VTABLE[0]};
     const REL::Relocation<std::uintptr_t> bs{RE::BSStream::VTABLE[0]};

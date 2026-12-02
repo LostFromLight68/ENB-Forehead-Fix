@@ -1,5 +1,5 @@
 Fateless - ENB Eyebrow Fix
-Version 0.1.0
+Version 0.2.0 - EXPERIMENTAL HAIRLINE TEST
 
 REQUIREMENTS
 
@@ -10,9 +10,20 @@ REQUIREMENTS
 
 INSTALLATION
 
-1. Download the compiled mod from Nexus Mods.
-2. Install using MO2 or Vortex.
-3. Enable the mod and launch Skyrim through SKSE.
+1. Download the successful GitHub Actions build artifact and extract
+   its outer ZIP. Install the nested ENB_Brow_Runtime_0.2.0_1.7.104.zip
+   using MO2 or Vortex.
+2. Disable the existing Fateless DLL and both standalone hairline mesh
+   test patches. Keep NPC replacers, ENB and normal character mods enabled.
+3. Enable the test mod and launch Skyrim through SKSE.
+4. Check Delphine, HPH Lydia, your own character, and other NPCs. Confirm
+   both eyebrow and hairline shading, and check that hair remains intact.
+5. Exit Skyrim and inspect ENBBrowRuntime.log. Look for version 0.2.0
+   and Hairline decal fix entries. Report unexpected visuals or errors.
+
+This test implements the mesh correction that worked on Delphine and
+HPH Lydia. The new DLL itself has not yet been validated in-game.
+Do not publish it until runtime testing is complete.
 
 The DLL is located at:
 SKSE/Plugins/ENBBrowRuntime.dll
@@ -23,8 +34,8 @@ Do not install the GitHub source archive through your mod manager.
 
 COMPATIBILITY
 
-Tested with vanilla heads, High Poly Head, UBE 2.0
-and High Poly Head NPC replacers.
+The original 0.1.0 DLL was tested with vanilla heads, High Poly Head,
+UBE 2.0 and High Poly Head NPC replacers.
 
 Only Skyrim runtime 1.7.104.0 is currently supported.
 

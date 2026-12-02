@@ -1,6 +1,6 @@
 # Fateless - ENB Eyebrow Fix
 
-**Version 0.1.0 | Skyrim SE/AE 1.7.104 | GPL-3.0-or-later**
+**Experimental version 0.2.0 (candidate for Nexus 1.1) | Skyrim SE/AE 1.7.104 | GPL-3.0-or-later**
 
 A native SKSE plugin that fixes unwanted dark or grey shading around the eyebrows and forehead associated with ENB subsurface scattering.
 
@@ -13,9 +13,20 @@ The plugin corrects affected shader flags at runtime without replacing meshes, m
 - [Address Library for SKSE Plugins v13](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
 - Microsoft Visual C++ Redistributable (x64)
 
+## Experimental hairline update
+
+The original 0.1.0 DLL was successfully tested in Skyrim. The separate mesh-based
+hairline correction has now been visually tested on vanilla Delphine and a
+High Poly Head Lydia replacer. The new 0.2.0 DLL implements that correction at
+runtime; its policy tests pass, but the new DLL still needs Windows compilation
+and in-game testing. Do not publish this candidate as a tested release yet.
+
 ## Installation
 
-Download the compiled mod from Nexus Mods and install it using your preferred mod manager.
+For this test only, download the compiled ZIP from the successful GitHub Actions
+build and install it using your preferred mod manager. Disable the old DLL and
+both individual hairline test patches before starting Skyrim. Keep your regular
+NPC replacers and ENB settings enabled.
 
 Launch Skyrim through SKSE.
 
@@ -25,7 +36,7 @@ No additional configuration, mesh replacements or external patchers are required
 
 ## Compatibility and testing
 
-Successfully tested in-game with:
+The original 0.1.0 release was successfully tested in-game with:
 
 - Vanilla character heads
 - High Poly Head
@@ -42,7 +53,16 @@ The plugin uses CommonLibSSE-NG and Address Library relocations to hook NiStream
 
 It identifies affected brow and hairline geometry using Hair Tint materials and alpha properties, then adds the missing Vertex Alpha and ZBuffer Write shader flags while preserving other flags.
 
-Shader properties shared with non-target geometry in the same loaded stream are skipped.
+For the experimental hairline update, recognized hairline geometry and scalp-named
+geometry using a hairline texture receive the correction only when both Decal and
+Dynamic Decal flags are present, in addition to the existing Hair Tint and alpha
+property checks. The two decal flags are cleared on eligible properties, retaining
+other flags. Ordinary hair does not qualify merely because it uses a hairline
+texture. The existing additive brow correction is unchanged.
+
+Shader properties shared with non-target geometry in the same loaded stream are
+skipped. A property shared with recognized brow geometry retains its decal flags.
+The code does not establish that properties cannot be shared across streams.
 
 The correction is applied during mesh loading rather than on every rendered frame. No modified meshes are written to disk.
 
