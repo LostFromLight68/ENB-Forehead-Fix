@@ -1,5 +1,5 @@
 Fateless - ENB Face Shading Fix
-Runtime 0.4.0 - EXPERIMENTAL V1.3 BIJIN TEST
+Runtime 0.4.1 - EXPERIMENTAL V1.3 BIJIN TEST
 
 REQUIREMENTS
 - Skyrim SE/AE 1.7.104.0 (Steam)
@@ -9,18 +9,18 @@ REQUIREMENTS
 
 TEST INSTALLATION
 1. Download the successful GitHub Actions build artifact. Extract its
-   outer ZIP and install ENB_Brow_Runtime_0.4.0_1.7.104.zip using MO2.
+   outer ZIP and install ENB_Brow_Runtime_0.4.1_1.7.104.zip using MO2.
 2. Disable v1.2 and all Fateless diagnostic mesh patches, including
    the private Bijin Lydia Shader Test A. Keep original Bijin enabled.
 3. Enable only the new DLL mod and fully restart Skyrim through SKSE.
 4. Keep ENB subsurface scattering enabled. Compare Bijin Lydia and
    other Bijin NPCs. Recheck previously working vanilla, HPH, UBE,
    Skaggi and Alvor cases, including hair colors, beards and scars.
-5. Exit Skyrim and send the plugin log. Look for version 0.4.0,
-   the fallback hook installation, and fallback correction entries.
+5. Exit Skyrim and send the plugin log. Look for version 0.4.1,
+   legacy NiTriShape scanner installation, and Legacy FaceGen patched entries.
 
-This source candidate retains the v1.2 stream fix and tests an additional
-narrow correction after FaceGen skin setup. It requires Windows
+This source candidate retains the v1.2 stream fix and adds a narrow
+legacy NiTriShape scanner for Bethesda version-83 FaceGen files. It requires Windows
 compilation and Skyrim testing before release. No NPC-specific mesh
 assets are included. No new save is required. Only runtime 1.7.104.0
 is supported. No ESP, ESL or external patcher is required.

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SKSE/SKSE.h"
 #include "RE/Skyrim.h"
+#include "RE/N/NiGeometry.h"
+#include "RE/N/NiTriShape.h"
 #include "Policy.h"
 #include <algorithm>
 #include <iterator>
@@ -20,7 +22,7 @@ static_assert(static_cast<std::uint64_t>(Flag::kDecal) == browfix::decal);
 static_assert(static_cast<std::uint64_t>(Flag::kDynamicDecal) == browfix::dynamicDecal);
 std::atomic_uint64_t loads{0}, fixes{0}, decalFixes{0}, sharedSkips{0};
 std::atomic_uint32_t errors{0}, unclassifiedMasks{0};
-std::atomic_uint64_t lateCalls{0}, legacyScans{0};
+std::atomic_uint64_t legacyScans{0};
 thread_local RE::NiStream* activeStream = nullptr;
 
 std::string_view sv(const char* s) noexcept { return s ? std::string_view{s} : std::string_view{}; }
@@ -29,24 +31,26 @@ struct Entry {
     browfix::Group select;
     std::string_view name;
     browfix::Kind kind=browfix::Kind::other;
+    bool legacyTarget=false;
 };
 
-void patchScene(RE::NiStream* stream, RE::NiAVObject* lateFace, std::string_view path)
+void patchScene(RE::NiStream* stream, std::string_view path)
 {
-    const bool late=lateFace!=nullptr;
-    const auto lateNumber=late ? ++lateCalls : 0;
-    const bool traceLegacy=stream && stream->header.version==83 &&
-        browfix::contains(path,"facegeom") && ++legacyScans<=40;
-    std::size_t matched=0, changed=0;
+    const bool legacyFace=browfix::isLegacyFaceGen(stream->header.version,path);
+    const bool traceLegacy=legacyFace && ++legacyScans<=40;
+    std::size_t matched=0, changed=0, legacyMatched=0, legacyChanged=0, tracedObjects=0;
     std::unordered_map<Shader*,Entry> groups;
     std::unordered_set<RE::BSGeometry*> seen;
-    auto consider = [&](RE::BSGeometry* geom) {
-        if (!geom || !seen.insert(geom).second) return;
-        auto& data=geom->GetGeometryRuntimeData();
-        auto* prop=data.shaderProperty.get();
-        if (!prop) return;
-        auto* rtti=prop->GetRTTI();
-        if (!rtti || sv(rtti->GetName())!="BSLightingShaderProperty") return;
+    std::unordered_set<RE::NiGeometry*> seenLegacy;
+    auto propertyType = [](RE::NiProperty* prop) -> std::string_view {
+        const auto* rtti=prop ? prop->GetRTTI() : nullptr;
+        return rtti ? sv(rtti->GetName()) : std::string_view{};
+    };
+    // Both geometry representations share the same lighting property class.
+    // Collect them into the same group map before changing any property.
+    auto considerShader = [&](RE::NiProperty* prop, bool alpha, std::string_view name,
+                              bool legacy, bool supportedShape) {
+        if (propertyType(prop)!="BSLightingShaderProperty") return;
         auto* shader=static_cast<Shader*>(prop);
         auto* mat=shader->material;
         if (!mat || mat->GetType()!=RE::BSShaderMaterial::Type::kLighting) return;
@@ -55,20 +59,25 @@ void patchScene(RE::NiStream* stream, RE::NiAVObject* lateFace, std::string_view
         const auto material=feature==Feature::kHairTint ? browfix::Material::hairTint :
             feature==Feature::kFaceGenRGBTint ? browfix::Material::skinTint : browfix::Material::other;
         if (material==browfix::Material::other) return;
-        const auto name=sv(geom->name.c_str());
         auto* lighting=static_cast<RE::BSLightingShaderMaterialBase*>(mat);
         const auto diffuse=lighting->textureSet
             ? sv(lighting->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse))
             : std::string_view{};
         const auto flags=shader->flags.underlying();
-        const auto kind=late ? browfix::classifyLateFace(material,static_cast<bool>(data.alphaProperty),name,diffuse,flags)
-            : browfix::classify(material,static_cast<bool>(data.alphaProperty),name,diffuse,path,flags);
-        if (kind!=browfix::Kind::other) ++matched;
+        const auto kind=legacy ? (supportedShape ? browfix::classifyLegacyFace(stream->header.version,material,alpha,name,diffuse,path,flags)
+                                                : browfix::Kind::other)
+            : browfix::classify(material,alpha,name,diffuse,path,flags);
+        if (kind!=browfix::Kind::other) {
+            ++matched;
+            if (legacy) ++legacyMatched;
+        }
+        if (legacy && traceLegacy)
+            spdlog::info("Legacy shader: {} | alpha={} | feature={} | flags={:016X} | {} | {}",
+                name,alpha,static_cast<unsigned>(feature),flags,browfix::kindLabel(kind),diffuse);
         // A player headpart may be loaded before its scar texture is assigned.
         // Log ambiguous face masks for diagnostics only; never modify them.
-        if (!late && kind==browfix::Kind::other && material==browfix::Material::skinTint &&
-            data.alphaProperty && browfix::hasDecalPair(shader->flags.underlying()) &&
-            browfix::characterMesh(path) &&
+        if (!legacy && kind==browfix::Kind::other && material==browfix::Material::skinTint &&
+            alpha && browfix::hasDecalPair(flags) && browfix::characterMesh(path) &&
             (browfix::contains(name,"maskleftside") || browfix::contains(name,"maskrightside") ||
              browfix::contains(browfix::basename(path),"maskleftside") ||
              browfix::contains(browfix::basename(path),"maskrightside"))) {
@@ -80,11 +89,62 @@ void patchScene(RE::NiStream* stream, RE::NiAVObject* lateFace, std::string_view
         if (kind!=browfix::Kind::other) {
             entry.name=name;
             entry.kind=kind;
+            entry.legacyTarget |= legacy;
         }
+    };
+    auto consider = [&](RE::BSGeometry* geom) {
+        if (!geom || !seen.insert(geom).second) return;
+        auto& data=geom->GetGeometryRuntimeData();
+        considerShader(data.shaderProperty.get(),static_cast<bool>(data.alphaProperty),
+                       sv(geom->name.c_str()),false,true);
+    };
+    auto considerObject = [&](RE::NiObject* object) {
+        if (!object) return;
+        if (auto* modern=object->AsGeometry()) { consider(modern); return; }
+        if (!legacyFace) return;
+        // AsGeometry only returns the SSE BSGeometry class. Older Bethesda
+        // version-83 NIFs may retain a NiTriShape/NiGeometry instead.
+        // Use the documented virtual type queries and the distinct layout
+        // from the pinned CommonLib header. Never cast it to BSGeometry.
+        auto* tri=object->AsNiTriShape();
+        RE::NiGeometry* geom=tri ? static_cast<RE::NiGeometry*>(tri) : object->AsNiGeometry();
+        if (!geom || !seenLegacy.insert(geom).second) return;
+        const auto* rtti=object->GetRTTI();
+        const auto shapeType=rtti ? sv(rtti->GetName()) : std::string_view{};
+        const bool supportedShape=tri && shapeType=="NiTriShape";
+        auto& data=geom->GetRuntimeData();
+        auto* p1=data.spPropertyState.get();
+        auto* p2=data.spEffectState.get();
+        const auto type1=propertyType(p1), type2=propertyType(p2);
+        const bool alpha=type1=="NiAlphaProperty" || type2=="NiAlphaProperty";
+        const auto name=sv(geom->name.c_str());
+        if (traceLegacy)
+            spdlog::info("Legacy geometry: {} | {} | property1={} | property2={} | {}",name,shapeType,type1,type2,path);
+        // Do not assume which legacy slot holds the alpha or lighting
+        // property. Other legacy shape types are non-targets but still
+        // participate in shared-property protection.
+        considerShader(p1,alpha,name,true,supportedShape);
+        if (p2!=p1) considerShader(p2,alpha,name,true,supportedShape);
     };
     auto visitRoot = [&](RE::NiObject* root) {
         if (!root) return;
-        if (auto* geom=root->AsGeometry()) consider(geom);
+        if (legacyFace) {
+            if (traceLegacy) {
+                const auto* rtti=root->GetRTTI();
+                spdlog::info("Legacy root: {} | {}",rtti ? sv(rtti->GetName()) : std::string_view{},path);
+            }
+            if (auto* node=root->AsNode()) {
+                RE::BSVisit::TraverseScenegraphObjects(node,[&](RE::NiAVObject* object) {
+                    if (traceLegacy && tracedObjects++<40) {
+                        const auto* rtti=object->GetRTTI();
+                        spdlog::info("Legacy scene object: {} | {} | {}",sv(object->name.c_str()),
+                            rtti ? sv(rtti->GetName()) : std::string_view{},path);
+                    }
+                    considerObject(object);
+                    return RE::BSVisit::BSVisitControl::kContinue;
+                });
+            } else considerObject(root);
+        } else if (auto* geom=root->AsGeometry()) consider(geom);
         else if (auto* node=root->AsNode()) {
             RE::BSVisit::TraverseScenegraphGeometries(node,[&](RE::BSGeometry* geom) {
                 consider(geom);
@@ -92,15 +152,10 @@ void patchScene(RE::NiStream* stream, RE::NiAVObject* lateFace, std::string_view
             });
         }
     };
-    if (stream) {
-        for (const auto& obj: stream->objects) {
-            if (obj) consider(obj->AsGeometry());
-        }
-        // Keep the original root traversal and shared-property safeguard.
-        for (const auto& root: stream->topObjects) visitRoot(root.get());
-    } else {
-        visitRoot(lateFace);
+    for (const auto& obj: stream->objects) {
+        if (obj) considerObject(obj.get());
     }
+    for (const auto& root: stream->topObjects) visitRoot(root.get());
     for (const auto& [shader,entry]: groups) {
         if (!entry.select.eligible()) {
             if (entry.select.anyTarget && ++sharedSkips<=30)
@@ -135,18 +190,18 @@ void patchScene(RE::NiStream* stream, RE::NiAVObject* lateFace, std::string_view
                     browfix::kindLabel(entry.kind),count,entry.name,before,after,path);
         }
         ++changed;
-        if (late && changed<=20)
-            spdlog::info("FaceGen fallback patched: {} | {:016X} -> {:016X}",entry.name,before,after);
+        if (entry.legacyTarget) {
+            ++legacyChanged;
+            spdlog::info("Legacy FaceGen patched: {} | {:016X} -> {:016X} | {}",entry.name,before,after,path);
+        }
         const auto count=++fixes;
         if (count<=100 || count%500==0)
             spdlog::info("Patched #{}: {} | {:016X} -> {:016X} | {}",count,
                 entry.name,before,after,path);
     }
-    if (traceLegacy)
-        spdlog::info("Legacy FaceGen stream: {} | {} geometries | {} candidates | {} corrected",path,seen.size(),matched,changed);
-    if (late && (lateNumber<=40 || changed))
-        spdlog::info("FaceGen fallback #{}: {} | {} geometries | {} candidates | {} corrected",
-            lateNumber,sv(lateFace->name.c_str()),seen.size(),matched,changed);
+    if (traceLegacy || legacyChanged)
+        spdlog::info("Legacy FaceGen stream: {} | {} modern geometries | {} legacy geometries | {} candidates ({} legacy) | {} corrected ({} legacy)",
+            path,seen.size(),seenLegacy.size(),matched,legacyMatched,changed,legacyChanged);
 }
 
 void patchStream(RE::NiStream* stream)
@@ -157,32 +212,8 @@ void patchStream(RE::NiStream* stream)
     const auto path = std::string_view(stream->inputFilePath,
         std::find(std::begin(stream->inputFilePath),std::end(stream->inputFilePath),'\0') -
         std::begin(stream->inputFilePath));
-    patchScene(stream,nullptr,path);
+    patchScene(stream,path);
 }
-
-// The pinned AE headers declare FixSkinInstances at slot 0x3E.
-// A narrow, idempotent fallback after the original FaceGen skin setup;
-// not an every-frame render hook. Whether legacy Bijin heads reach this
-// exact hook needs to be established by the game log.
-struct FaceGenHook {
-    using Fn=void(*)(RE::BSFaceGenNiNode*,RE::NiNode*,bool);
-    static inline REL::Relocation<Fn> original;
-    static void thunk(RE::BSFaceGenNiNode* face, RE::NiNode* skeleton, bool arg) {
-        original(face,skeleton,arg);
-        if (!face) return;
-        try { patchScene(nullptr,face,"facegeom/[assembled]"); }
-        catch (const std::exception& e) {
-            if (++errors<=10) spdlog::error("FaceGen fallback failed: {}",e.what());
-        }
-        catch (...) {
-            if (++errors<=10) spdlog::error("FaceGen fallback failed");
-        }
-    }
-    static void install() {
-        REL::Relocation<std::uintptr_t> table{RE::BSFaceGenNiNode::VTABLE[0]};
-        original=table.write_vfunc(0x3E,thunk);
-    }
-};
 
 // Both classes override or own slot 0x0F in the pinned 7.1.0 headers.
 // Hook each vtable separately and preserve its original. No inline code patches.
@@ -220,20 +251,17 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     if (!skse || skse->IsEditor() || skse->RuntimeVersion()!=supported) return false;
     SKSE::Init(skse);
     spdlog::flush_on(spdlog::level::info);
-    spdlog::info("Experimental ENB Brow Runtime 0.4.0 (Bijin FaceGen fallback test); only Skyrim 1.7.104.0 is enabled");
+    spdlog::info("Experimental ENB Brow Runtime 0.4.1 (legacy NiTriShape test); only Skyrim 1.7.104.0 is enabled");
     // Resolve all address-library vtables before altering any.
     const REL::Relocation<std::uintptr_t> ni{RE::NiStream::VTABLE[0]};
     const REL::Relocation<std::uintptr_t> bs{RE::BSStream::VTABLE[0]};
-    const REL::Relocation<std::uintptr_t> fg{RE::BSFaceGenNiNode::VTABLE[0]};
-    if (!ni.address() || !bs.address() || !fg.address() || ni.address()==bs.address() ||
-        fg.address()==ni.address() || fg.address()==bs.address()) {
-        spdlog::error("Unexpected stream or FaceGen addresses; no hooks installed");
+    if (!ni.address() || !bs.address() || ni.address()==bs.address()) {
+        spdlog::error("Unexpected stream addresses; no hooks installed");
         return false;
     }
     LoadHook<RE::NiStream>::install();
     LoadHook<RE::BSStream>::install();
     spdlog::info("Installed NiStream / BSStream LoadStream hooks");
-    FaceGenHook::install();
-    spdlog::info("Installed BSFaceGenNiNode FixSkinInstances fallback hook");
+    spdlog::info("Legacy NiTriShape FaceGen scanner enabled (Bethesda version 83 only)");
     return true;
 }

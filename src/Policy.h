@@ -100,15 +100,18 @@ constexpr Kind classify(Material material, bool alpha, std::string_view name,
         return hairlineNeedsFix ? Kind::hairline : Kind::other;
     return Kind::other;
 }
-// Narrow fallback for fully assembled FaceGen: only the paired-decal
-// brow/hairline signature confirmed in the Bijin mesh diagnostic.
-// Preserve all existing primary stream rules.
-constexpr Kind classifyLateFace(Material material, bool alpha,
-                               std::string_view name, std::string_view diffuse,
-                               std::uint64_t flags) noexcept {
-    if (material != Material::hairTint || !alpha || !hasDecalPair(flags) ||
-        (flags & fixMask) == fixMask) return Kind::other;
-    const auto kind=classify(material,alpha,name,diffuse,"facegeom/[assembled]",flags);
+// Legacy Bethesda version-83 FaceGen meshes require a different geometry
+// representation. Scope this experimental path to FaceGen files, and use
+// only the confirmed paired-decal brow / hairline signature.
+constexpr bool isLegacyFaceGen(std::uint32_t version,std::string_view path) noexcept {
+    return version==83 && contains(path,"facegeom");
+}
+constexpr Kind classifyLegacyFace(std::uint32_t version, Material material, bool alpha,
+                                 std::string_view name, std::string_view diffuse,
+                                 std::string_view path, std::uint64_t flags) noexcept {
+    if (!isLegacyFaceGen(version,path) || material != Material::hairTint || !alpha ||
+        !hasDecalPair(flags) || (flags & fixMask) == fixMask) return Kind::other;
+    const auto kind=classify(material,alpha,name,diffuse,path,flags);
     return kind==Kind::brow || kind==Kind::hairline ? kind : Kind::other;
 }
 constexpr bool decalEligible(Kind kind) noexcept {
