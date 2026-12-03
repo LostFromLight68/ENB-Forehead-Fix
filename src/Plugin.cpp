@@ -20,6 +20,7 @@ static_assert(static_cast<std::uint64_t>(Flag::kDecal) == browfix::decal);
 static_assert(static_cast<std::uint64_t>(Flag::kDynamicDecal) == browfix::dynamicDecal);
 std::atomic_uint64_t loads{0}, fixes{0}, decalFixes{0}, sharedSkips{0};
 std::atomic_uint32_t errors{0}, unclassifiedMasks{0};
+std::atomic_uint64_t lateCalls{0}, legacyScans{0};
 thread_local RE::NiStream* activeStream = nullptr;
 
 std::string_view sv(const char* s) noexcept { return s ? std::string_view{s} : std::string_view{}; }
@@ -30,14 +31,13 @@ struct Entry {
     browfix::Kind kind=browfix::Kind::other;
 };
 
-void patchStream(RE::NiStream* stream)
+void patchScene(RE::NiStream* stream, RE::NiAVObject* lateFace, std::string_view path)
 {
-    const auto n=++loads;
-    if (n <= 5) spdlog::info("NIF-load hook reached #{} ({} stream objects, {} roots)",n,
-                              stream->objects.size(),stream->topObjects.size());
-    const auto path = std::string_view(stream->inputFilePath,
-        std::find(std::begin(stream->inputFilePath),std::end(stream->inputFilePath),'\0') -
-        std::begin(stream->inputFilePath));
+    const bool late=lateFace!=nullptr;
+    const auto lateNumber=late ? ++lateCalls : 0;
+    const bool traceLegacy=stream && stream->header.version==83 &&
+        browfix::contains(path,"facegeom") && ++legacyScans<=40;
+    std::size_t matched=0, changed=0;
     std::unordered_map<Shader*,Entry> groups;
     std::unordered_set<RE::BSGeometry*> seen;
     auto consider = [&](RE::BSGeometry* geom) {
@@ -60,11 +60,13 @@ void patchStream(RE::NiStream* stream)
         const auto diffuse=lighting->textureSet
             ? sv(lighting->textureSet->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse))
             : std::string_view{};
-        const auto kind=browfix::classify(material,static_cast<bool>(data.alphaProperty),
-            name,diffuse,path,shader->flags.underlying());
+        const auto flags=shader->flags.underlying();
+        const auto kind=late ? browfix::classifyLateFace(material,static_cast<bool>(data.alphaProperty),name,diffuse,flags)
+            : browfix::classify(material,static_cast<bool>(data.alphaProperty),name,diffuse,path,flags);
+        if (kind!=browfix::Kind::other) ++matched;
         // A player headpart may be loaded before its scar texture is assigned.
         // Log ambiguous face masks for diagnostics only; never modify them.
-        if (kind==browfix::Kind::other && material==browfix::Material::skinTint &&
+        if (!late && kind==browfix::Kind::other && material==browfix::Material::skinTint &&
             data.alphaProperty && browfix::hasDecalPair(shader->flags.underlying()) &&
             browfix::characterMesh(path) &&
             (browfix::contains(name,"maskleftside") || browfix::contains(name,"maskrightside") ||
@@ -80,13 +82,8 @@ void patchStream(RE::NiStream* stream)
             entry.kind=kind;
         }
     };
-    for (const auto& obj: stream->objects) {
-        if (obj) consider(obj->AsGeometry());
-    }
-    // Some loaders may retain only the root list. Include roots as well,
-    // so that a property shared by target and non-target geometry is skipped.
-    for (const auto& root: stream->topObjects) {
-        if (!root) continue;
+    auto visitRoot = [&](RE::NiObject* root) {
+        if (!root) return;
         if (auto* geom=root->AsGeometry()) consider(geom);
         else if (auto* node=root->AsNode()) {
             RE::BSVisit::TraverseScenegraphGeometries(node,[&](RE::BSGeometry* geom) {
@@ -94,6 +91,15 @@ void patchStream(RE::NiStream* stream)
                 return RE::BSVisit::BSVisitControl::kContinue;
             });
         }
+    };
+    if (stream) {
+        for (const auto& obj: stream->objects) {
+            if (obj) consider(obj->AsGeometry());
+        }
+        // Keep the original root traversal and shared-property safeguard.
+        for (const auto& root: stream->topObjects) visitRoot(root.get());
+    } else {
+        visitRoot(lateFace);
     }
     for (const auto& [shader,entry]: groups) {
         if (!entry.select.eligible()) {
@@ -128,12 +134,55 @@ void patchStream(RE::NiStream* stream)
                 spdlog::info("{} decal fix #{}: {} | {:016X} -> {:016X} | {}",
                     browfix::kindLabel(entry.kind),count,entry.name,before,after,path);
         }
+        ++changed;
+        if (late && changed<=20)
+            spdlog::info("FaceGen fallback patched: {} | {:016X} -> {:016X}",entry.name,before,after);
         const auto count=++fixes;
         if (count<=100 || count%500==0)
             spdlog::info("Patched #{}: {} | {:016X} -> {:016X} | {}",count,
                 entry.name,before,after,path);
     }
+    if (traceLegacy)
+        spdlog::info("Legacy FaceGen stream: {} | {} geometries | {} candidates | {} corrected",path,seen.size(),matched,changed);
+    if (late && (lateNumber<=40 || changed))
+        spdlog::info("FaceGen fallback #{}: {} | {} geometries | {} candidates | {} corrected",
+            lateNumber,sv(lateFace->name.c_str()),seen.size(),matched,changed);
 }
+
+void patchStream(RE::NiStream* stream)
+{
+    const auto n=++loads;
+    if (n <= 5) spdlog::info("NIF-load hook reached #{} ({} stream objects, {} roots)",n,
+                              stream->objects.size(),stream->topObjects.size());
+    const auto path = std::string_view(stream->inputFilePath,
+        std::find(std::begin(stream->inputFilePath),std::end(stream->inputFilePath),'\0') -
+        std::begin(stream->inputFilePath));
+    patchScene(stream,nullptr,path);
+}
+
+// The pinned AE headers declare FixSkinInstances at slot 0x3E.
+// A narrow, idempotent fallback after the original FaceGen skin setup;
+// not an every-frame render hook. Whether legacy Bijin heads reach this
+// exact hook needs to be established by the game log.
+struct FaceGenHook {
+    using Fn=void(*)(RE::BSFaceGenNiNode*,RE::NiNode*,bool);
+    static inline REL::Relocation<Fn> original;
+    static void thunk(RE::BSFaceGenNiNode* face, RE::NiNode* skeleton, bool arg) {
+        original(face,skeleton,arg);
+        if (!face) return;
+        try { patchScene(nullptr,face,"facegeom/[assembled]"); }
+        catch (const std::exception& e) {
+            if (++errors<=10) spdlog::error("FaceGen fallback failed: {}",e.what());
+        }
+        catch (...) {
+            if (++errors<=10) spdlog::error("FaceGen fallback failed");
+        }
+    }
+    static void install() {
+        REL::Relocation<std::uintptr_t> table{RE::BSFaceGenNiNode::VTABLE[0]};
+        original=table.write_vfunc(0x3E,thunk);
+    }
+};
 
 // Both classes override or own slot 0x0F in the pinned 7.1.0 headers.
 // Hook each vtable separately and preserve its original. No inline code patches.
@@ -171,16 +220,20 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     if (!skse || skse->IsEditor() || skse->RuntimeVersion()!=supported) return false;
     SKSE::Init(skse);
     spdlog::flush_on(spdlog::level::info);
-    spdlog::info("Experimental ENB Brow Runtime 0.3.1 (hairline regression test); only Skyrim 1.7.104.0 is enabled");
-    // Resolve both address-library vtables before altering either.
+    spdlog::info("Experimental ENB Brow Runtime 0.4.0 (Bijin FaceGen fallback test); only Skyrim 1.7.104.0 is enabled");
+    // Resolve all address-library vtables before altering any.
     const REL::Relocation<std::uintptr_t> ni{RE::NiStream::VTABLE[0]};
     const REL::Relocation<std::uintptr_t> bs{RE::BSStream::VTABLE[0]};
-    if (!ni.address() || !bs.address() || ni.address()==bs.address()) {
-        spdlog::error("Unexpected NIF stream addresses; no hooks installed");
+    const REL::Relocation<std::uintptr_t> fg{RE::BSFaceGenNiNode::VTABLE[0]};
+    if (!ni.address() || !bs.address() || !fg.address() || ni.address()==bs.address() ||
+        fg.address()==ni.address() || fg.address()==bs.address()) {
+        spdlog::error("Unexpected stream or FaceGen addresses; no hooks installed");
         return false;
     }
     LoadHook<RE::NiStream>::install();
     LoadHook<RE::BSStream>::install();
     spdlog::info("Installed NiStream / BSStream LoadStream hooks");
+    FaceGenHook::install();
+    spdlog::info("Installed BSFaceGenNiNode FixSkinInstances fallback hook");
     return true;
 }

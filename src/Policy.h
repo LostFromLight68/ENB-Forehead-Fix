@@ -100,6 +100,17 @@ constexpr Kind classify(Material material, bool alpha, std::string_view name,
         return hairlineNeedsFix ? Kind::hairline : Kind::other;
     return Kind::other;
 }
+// Narrow fallback for fully assembled FaceGen: only the paired-decal
+// brow/hairline signature confirmed in the Bijin mesh diagnostic.
+// Preserve all existing primary stream rules.
+constexpr Kind classifyLateFace(Material material, bool alpha,
+                               std::string_view name, std::string_view diffuse,
+                               std::uint64_t flags) noexcept {
+    if (material != Material::hairTint || !alpha || !hasDecalPair(flags) ||
+        (flags & fixMask) == fixMask) return Kind::other;
+    const auto kind=classify(material,alpha,name,diffuse,"facegeom/[assembled]",flags);
+    return kind==Kind::brow || kind==Kind::hairline ? kind : Kind::other;
+}
 constexpr bool decalEligible(Kind kind) noexcept {
     return kind==Kind::hairline || kind==Kind::maleBrow ||
            kind==Kind::beard || kind==Kind::scar;

@@ -1,25 +1,33 @@
 Fateless - ENB Face Shading Fix
-Version 1.2 (Runtime 0.3.1)
+Runtime 0.4.0 - EXPERIMENTAL V1.3 BIJIN TEST
 
 REQUIREMENTS
-- Skyrim SE/AE 1.7.104 (Steam)
+- Skyrim SE/AE 1.7.104.0 (Steam)
 - SKSE 2.3.1
 - Address Library for SKSE Plugins v13
 - Microsoft Visual C++ Redistributable (x64)
 
-INSTALLATION
-1. Install using your preferred mod manager.
-2. Disable or replace any previous version.
-3. Enable the mod and launch Skyrim through SKSE.
+TEST INSTALLATION
+1. Download the successful GitHub Actions build artifact. Extract its
+   outer ZIP and install ENB_Brow_Runtime_0.4.0_1.7.104.zip using MO2.
+2. Disable v1.2 and all Fateless diagnostic mesh patches, including
+   the private Bijin Lydia Shader Test A. Keep original Bijin enabled.
+3. Enable only the new DLL mod and fully restart Skyrim through SKSE.
+4. Keep ENB subsurface scattering enabled. Compare Bijin Lydia and
+   other Bijin NPCs. Recheck previously working vanilla, HPH, UBE,
+   Skaggi and Alvor cases, including hair colors, beards and scars.
+5. Exit Skyrim and send the plugin log. Look for version 0.4.0,
+   the fallback hook installation, and fallback correction entries.
 
-No additional configuration, patch generation or new save required.
+This source candidate retains the v1.2 stream fix and tests an additional
+narrow correction after FaceGen skin setup. It requires Windows
+compilation and Skyrim testing before release. No NPC-specific mesh
+assets are included. No new save is required. Only runtime 1.7.104.0
+is supported. No ESP, ESL or external patcher is required.
 
-TROUBLESHOOTING
-Plugin log:
-Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log
-
-SOURCE CODE
-https://github.com/LostFromLight68/ENB-Forehead-Fix/tree/fa57c4b
+DLL: SKSE/Plugins/ENBBrowRuntime.dll
+Log: Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log
 
 LICENSE
-GPL-3.0-or-later.
+GPL-3.0-or-later. See LICENSE.txt.
+Make corresponding source and dependencies available for distribution.

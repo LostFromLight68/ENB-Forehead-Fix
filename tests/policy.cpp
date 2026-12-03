@@ -113,5 +113,24 @@ int main() {
     assert(classify(Material::hairTint,true,"HumanBeard08","textures/beard.dds",npc,beard | fixMask)==Kind::beard);
     assert(classify(Material::hairTint,true,"BrowsMaleHumanoid05","textures/malebrow.dds",npc,maleBrow | fixMask)==Kind::maleBrow);
     assert(classify(Material::skinTint,true,"MarksMaleHumanoid11LeftGash","textures/FaceDetails/FaceLeftSideGash11.dds",npc,scar | fixMask)==Kind::scar);
+    // Actual legacy Bijin Lydia records from the successful mesh test.
+    constexpr auto bijinBrow=0x000080A08E440303ULL;
+    constexpr auto bijinHairline=0x000080A18E440303ULL;
+    constexpr auto bijinHair=0x000080A18244030BULL;
+    assert(classifyLateFace(Material::hairTint,true,"LydiaBrowsHP","actors/character/Lydia/femalebrows/femalebrow09.dds",bijinBrow)==Kind::brow);
+    assert(fixedFlags(bijinBrow,false)==0x000080A18E44030BULL);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaHairlineHP2","data/textures/actors/character/lydia/hair/long.dds",bijinHairline)==Kind::hairline);
+    assert(fixedFlags(bijinHairline,true)==bijinHair);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaHairlineHP","textures/dawn.dds",bijinHair)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaHairHP","textures/dawn.dds",bijinHair)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"HairLineMaleNord19","textures/hair/HairLong.dds",existingMaleHairline)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaBrowsHP","textures/brow.dds",fixedFlags(bijinBrow,false))==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaHairlineHP2","textures/long.dds",bijinHair)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,false,"LydiaBrowsHP","textures/brow.dds",bijinBrow)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"MaleBrows","textures/malebrow.dds",maleBrow)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"HumanBeard08","textures/beard.dds",beard)==Kind::other);
+    assert(classifyLateFace(Material::skinTint,true,"MarksMaleHumanoid11LeftGash","textures/FaceDetails/FaceLeftSideGash11.dds",scar)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaHairHP","textures/hairline.dds",bijinHairline)==Kind::other);
+    assert(classifyLateFace(Material::hairTint,true,"LydiaHairlineHP2","textures/long.dds",bijinHairline & ~decal)==Kind::other);
     std::cout<<"All shader policy assertions passed.\n";
 }
