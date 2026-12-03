@@ -1,62 +1,40 @@
-Fateless - ENB Eyebrow Fix
-Version 0.2.0 - EXPERIMENTAL HAIRLINE TEST
+Fateless - ENB Eyebrow and Hairline Fix
+Runtime 0.3.1 - EXPERIMENTAL V1.2 HAIRLINE REGRESSION TEST
 
 REQUIREMENTS
-
 - Skyrim SE/AE 1.7.104.0 (Steam)
 - SKSE 2.3.1
 - Address Library for SKSE Plugins v13
 - Microsoft Visual C++ Redistributable (x64)
 
-INSTALLATION
+TEST INSTALLATION
+1. Download the successful GitHub Actions build artifact. Extract its
+   outer ZIP and install ENB_Brow_Runtime_0.3.1_1.7.104.zip using MO2.
+2. Disable v1.1, the 0.3.0 test DLL and all Fateless diagnostic mesh patches, including
+   Skaggi Tests A/B/C, Alvor Beard Test A, Delphine and Lydia patches.
+   Keep the regular character mods, NPC replacers and ENB enabled.
+3. Enable only the new DLL mod and launch Skyrim through SKSE.
+4. Test Skaggi, Alvor, a male player with a beard/scars, and the original
+   vanilla, HPH and UBE eyebrow/hairline cases.
+5. Exit Skyrim and send the log. Compare with v1.1 in the same lighting
+   if unexpected visual problems appear.
 
-1. Download the successful GitHub Actions build artifact and extract
-   its outer ZIP. Install the nested ENB_Brow_Runtime_0.2.0_1.7.104.zip
-   using MO2 or Vortex.
-2. Disable the existing Fateless DLL and both standalone hairline mesh
-   test patches. Keep NPC replacers, ENB and normal character mods enabled.
-3. Enable the test mod and launch Skyrim through SKSE.
-4. Check Delphine, HPH Lydia, your own character, and other NPCs. Confirm
-   both eyebrow and hairline shading, and check that hair remains intact.
-5. Exit Skyrim and inspect ENBBrowRuntime.log. Look for version 0.2.0
-   and Hairline decal fix entries. Report unexpected visuals or errors.
+The 0.3.0 DLL improved facial shading but altered Skaggi's hair appearance.
+This revision preserves hairlines that already have both repair flags.
+Compare Skaggi's and Alvor's hair with the plugin disabled in identical
+lighting. Recheck all prior fixes before releasing. The revised 0.3.1 DLL
+has not yet been compiled or tested in Skyrim.
 
-This test implements the mesh correction that worked on Delphine and
-HPH Lydia. The new DLL itself has not yet been validated in-game.
-Do not publish it until runtime testing is complete.
+DLL: SKSE/Plugins/ENBBrowRuntime.dll
+Log: Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log
 
-The DLL is located at:
-SKSE/Plugins/ENBBrowRuntime.dll
+No ESP, ESL, Python, mesh overrides or external patcher required.
+No new save is required for these runtime shader corrections.
+Only runtime 1.7.104.0 is supported.
 
-No ESP, ESL, mesh replacements, Python or external patcher required.
-
-Do not install the GitHub source archive through your mod manager.
-
-COMPATIBILITY
-
-The original 0.1.0 DLL was tested with vanilla heads, High Poly Head,
-UBE 2.0 and High Poly Head NPC replacers.
-
-Only Skyrim runtime 1.7.104.0 is currently supported.
-
-UNINSTALLATION
-
-Close Skyrim and disable or remove the mod using
-your preferred mod manager.
-
-The plugin applies shader corrections in memory.
-It does not write modified meshes or edit save files.
-
-TROUBLESHOOTING
-
-Plugin log:
-Documents/My Games/Skyrim Special Edition/SKSE/ENBBrowRuntime.log
-
-Include your game version and plugin log when reporting bugs.
+Generic scar masks and ambiguous/non-male eyebrows may need additional
+investigation. The latter retain the previous additive-only brow fix.
 
 LICENSE
-
-GPL-3.0-or-later. See LICENSE.txt for details.
-
-Source and build dependencies must be made available
-when distributing compiled versions.
+GPL-3.0-or-later. See LICENSE.txt.
+Make corresponding source and dependencies available for distribution.

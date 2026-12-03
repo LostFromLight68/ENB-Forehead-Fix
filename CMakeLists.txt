@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ENBBrowRuntime VERSION 0.2.0 LANGUAGES CXX)
+project(ENBBrowRuntime VERSION 0.3.1 LANGUAGES CXX)
 if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "Build with the x64 Windows MSVC toolchain.")
 endif()
@@ -14,7 +14,7 @@ include(deps/CommonLibSSE-NG/cmake/CommonLibSSE.cmake)
 add_commonlibsse_plugin(ENBBrowRuntime
     NAME "ENBBrowRuntime"
     AUTHOR "ENB Brow Fix contributors"
-    VERSION 0.2.0
+    VERSION 0.3.1
     MINIMUM_SKSE_VERSION 2.3.1
     STRUCT_DEPENDENT
     COMPATIBLE_RUNTIMES 1.7.104.0
